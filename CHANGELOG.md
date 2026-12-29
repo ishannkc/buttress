@@ -6,9 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Prevent unsafe lazy import remediation when a function docstring
+  shares a line with another statement.
+- Account for variadic parameter annotations in synchronous and
+  asynchronous functions during lazy import analysis.
 
 ### Fixed
 - **TOML Writer Multiline String and Nested Array Corruption (#183)**: Updated `patch_toml_keys_preserving_comments()` in `src/buttress/configuration/writer.py` to track TOML bracket depth and multiline string state across lines, so table headers inside triple-quoted strings and nested array item lines are not treated as sections and keys following triple-quoted array items are preserved. Added regression tests in `tests/unit/test_configuration.py`.
+- **Case-Sensitive Module, Policy, and Suppression Pattern Matching (#195)**: Replaced `fnmatch.fnmatch()` with `fnmatch.fnmatchcase()` in `src/buttress/domain/module.py`, `src/buttress/domain/policy.py`, and `src/buttress/domain/suppression.py` so glob matching is case-sensitive on Windows as well as Linux/macOS, with regression tests in `tests/unit/test_domain_models.py`.
+- **Package-Relative Imports and Annotated Symbols in Remediation (#207)**: `resolve_import_target()` now matches `from . import db` to a qualified target such as `myapp.services.db` by the imported name, and `SemanticImportTransformer.verify_replacement()` recognizes top-level annotated assignments (`TIMEOUT: int = 30`), including an annotated `__all__`. Added regression tests in `tests/unit/test_remediation_transformer.py` and `tests/unit/test_semantic_remediation_transformer.py`.
+- **Contract Persistence in `pyproject.toml` (#144)**: Fixed `Project.add_or_update_contract()` and `Project.save_contracts()` to create missing `[tool.buttress]` tables and persist contracts under the correct TOML section.
 - **Semantic Import Transformer Semicolon Handling (#185)**: Updated `SemanticImportTransformer.transform()` to replace only the target import's exact AST span, preserving leading and trailing semicolon-separated statements without duplication or deletion, keeping inline suites valid, and blocking comment insertion on shared lines. Added regression tests in `tests/unit/test_semantic_remediation_transformer.py`.
 - **Contract Documentation Mismatches (#210)**: Corrected `docs/contracts.md` to use `target` in `deprecated_dependencies`, `rationale` instead of `description`, the `recursive` default of `true`, and `source_modules` / `source_pattern` for `allowed_dependencies`; clarified `closed` layer behavior, removed the unsupported `strict` module field, and updated the contract type count in `README.md`.
 - **Filtered JSON Report Severity Counts (#204)**: `export_report_json()` now derives `findings_by_severity` from the findings included in the export, so filtered reports no longer mix a filtered `total_findings` with unfiltered severity counts. Added regression tests for empty, single-severity, and partially filtered findings in `tests/unit/test_exporters.py`.
@@ -22,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Grimp Dependency Edge Direction (#142)**: Corrected `GrimpAdapter._convert_grimp_graph()` to preserve direct, forward import relationships and accurate import-site metadata instead of generating reversed, transitive edges.
 - **Multi-Alias Dotted Import Remediation (#145)**: Corrected alias selection to prioritize exact dotted module matches when multiple imports share a root package, ensuring import removal, TYPE_CHECKING wrapping, and lazy import deferral modify only the intended alias. Added regression tests for all three operations.
 - **Requirements File Parsing (#196)**: `ManifestParser` (`src/buttress/analysis/manifest_parser.py`) now detects development files by whole words in the file name, so `requirements-scientific.txt` or `requirements-latest.txt` count as production dependencies. It also accepts per-requirement options such as `--hash`, tab-separated inline comments, and backslash line continuations as written by `pip-compile`, `uv export`, and `poetry export`, with regression tests in `tests/unit/test_external_manifest_validation.py`.
+- **TYPE_CHECKING Remediation Scope and Docstring Preservation (#147)**: Updated `SourceCodeTransformer.wrap_in_type_checking()` to recognize only module-level `TYPE_CHECKING` imports that bind the expected name, avoid treating conditional imports as module-level bindings, and prevent function/class-local guards from being reused. Preserved module-level guards nested within control-flow blocks and ensured generated imports are inserted after module docstrings. Added regression tests for aliased imports, conditional imports, nested guards, and multiline module docstring preservation.
 
 ## [0.3.0] - 2026-12-27
 

@@ -1,5 +1,6 @@
 """Unit tests for AST-aware surgical source transformations."""
 
+import ast
 from pathlib import Path
 
 import pytest
@@ -475,3 +476,125 @@ def test_transformer_wrap_in_type_checking_injects_future_when_split_touches_lin
     )
     assert modified.startswith("from __future__ import annotations\n\nfrom mod import B")
     assert "if TYPE_CHECKING:\n    from mod import A" in modified
+
+
+def test_wrap_type_checking_does_not_reuse_aliased_import():
+    source = (
+        "from typing import TYPE_CHECKING as TC\n"
+        "from pkg.bad import Model\n"
+        "\n"
+        "def process(item: Model) -> None:\n"
+        "    pass\n"
+    )
+
+    modified, _ = SourceCodeTransformer.wrap_in_type_checking(
+        Path("test.py"), source, target_line=2
+    )
+
+    assert "from typing import TYPE_CHECKING as TC" in modified.splitlines()
+    assert "from typing import TYPE_CHECKING" in modified.splitlines()
+    assert "if TYPE_CHECKING:\n    from pkg.bad import Model" in modified
+
+
+def test_wrap_type_checking_ignores_conditional_type_checking_import():
+    source = (
+        "if False:\n"
+        "    from typing import TYPE_CHECKING\n"
+        "from pkg.bad import Model\n"
+        "\n"
+        "def process(item: Model) -> None:\n"
+        "    pass\n"
+    )
+
+    modified, _ = SourceCodeTransformer.wrap_in_type_checking(
+        Path("test.py"), source, target_line=3
+    )
+
+    lines = modified.splitlines()
+    assert "    from typing import TYPE_CHECKING" in lines
+    assert "from typing import TYPE_CHECKING" in lines
+    assert "if TYPE_CHECKING:\n    from pkg.bad import Model" in modified
+
+
+def test_wrap_type_checking_does_not_reuse_nested_guard():
+    source = (
+        "def helper():\n"
+        "    if TYPE_CHECKING:\n"
+        "        from pkg.types import Existing\n"
+        "\n"
+        "from pkg.bad import Model\n"
+        "\n"
+        "def process(item: Model) -> None:\n"
+        "    pass\n"
+    )
+
+    modified, _ = SourceCodeTransformer.wrap_in_type_checking(
+        Path("test.py"), source, target_line=5
+    )
+
+    assert "if TYPE_CHECKING:" in modified.splitlines()
+    assert "    if TYPE_CHECKING:" in modified.splitlines()
+    assert "from typing import TYPE_CHECKING" in modified.splitlines()
+    assert (
+        "\nfrom typing import TYPE_CHECKING\n\n"
+        "if TYPE_CHECKING:\n"
+        "    from pkg.bad import Model"
+    ) in modified
+
+
+def test_wrap_type_checking_preserves_multiline_module_docstring():
+    source = (
+        '"""Line 1\n'
+        'Line 2\n'
+        '"""\n'
+        "if True:\n"
+        "    from pkg.bad import A, B\n"
+    )
+
+    modified, _ = SourceCodeTransformer.wrap_in_type_checking(
+        Path("test.py"),
+        source,
+        target_line=5,
+        symbol="A",
+    )
+
+    assert modified.startswith('"""Line 1\nLine 2\n"""\n')
+    assert "from __future__ import annotations" in modified
+    assert "from typing import TYPE_CHECKING" in modified
+    assert "if TYPE_CHECKING:\n    from pkg.bad import A" in modified
+    assert "    from pkg.bad import B" in modified
+    assert modified.index("from __future__ import annotations") < modified.index(
+        "from typing import TYPE_CHECKING"
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "expected"),
+    [
+        ("from . import db\n", "myapp.services.db", "db"),
+        ("from .. import db\n", "myapp.db", "db"),
+        ("from . import db as database\n", "myapp.services.db", "database"),
+        ("from . import cache, db\n", "myapp.services.db", "db"),
+        ("import os; from . import db\n", "myapp.services.db", "db"),
+        ("from . import cache\n", "myapp.services.db", None),
+        ("from . import cache as db\n", "myapp.services.db", None),
+        ("import os; from . import cache as db\n", "myapp.services.db", None),
+    ],
+)
+def test_resolve_import_target_package_relative_import(
+    source: str, target: str, expected: str | None
+) -> None:
+    node, symbol = SourceCodeTransformer.resolve_import_target(
+        ast.parse(source), 1, target_module=target
+    )
+    assert symbol == expected
+    assert (node is None) == (expected is None)
+
+
+def test_remove_package_relative_import_keeps_other_names() -> None:
+    source = "from . import cache, db\n"
+    result, edits = SourceCodeTransformer.remove_import(
+        Path("service.py"), source, 1, target_module="myapp.services.db"
+    )
+    assert result == "from . import cache\n"
+    assert edits

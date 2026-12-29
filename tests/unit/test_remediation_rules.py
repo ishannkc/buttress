@@ -932,15 +932,15 @@ def test_resolve_import_target_single_import_from_package_precision(tmp_path: Pa
     assert isinstance(node_rel_unq, ast.ImportFrom)
     assert sym_rel_unq == "fm"
 
-    # 5. Unresolvable relative ImportFrom (node.module is None) against qualified target fails safely
-    tree_rel_qual = ast.parse("from . import forbidden_mod\n")
+    # 5. Relative ImportFrom that does not import the target's name fails safely
+    tree_rel_qual = ast.parse("from . import other_mod\n")
     node_rel_qual, sym_rel_qual = SourceCodeTransformer.resolve_import_target(
         tree_rel_qual, 1, target_module="pkg.forbidden_mod"
     )
     assert node_rel_qual is None
     assert sym_rel_qual is None
 
-    tree_rel_multi = ast.parse("import os; from . import forbidden_mod\n")
+    tree_rel_multi = ast.parse("import os; from . import other_mod\n")
     node_rel_multi, sym_rel_multi = SourceCodeTransformer.resolve_import_target(
         tree_rel_multi, 1, target_module="pkg.forbidden_mod"
     )
@@ -949,9 +949,9 @@ def test_resolve_import_target_single_import_from_package_precision(tmp_path: Pa
 
     p_rel = tmp_path / "relative_unresolvable.py"
     p_rel.write_text(
-        "from . import forbidden_mod\n\n"
-        "def run(x: 'forbidden_mod.T'):\n"
-        "    return forbidden_mod.val\n",
+        "from . import other_mod\n\n"
+        "def run(x: 'other_mod.T'):\n"
+        "    return other_mod.val\n",
         encoding="utf-8",
     )
     f_rel = Finding(
@@ -1371,3 +1371,66 @@ def test_remove_unused_forbidden_import_allows_plain_annassign_reassignment(
     ast.parse(updated)
     assert "import forbidden_mod" not in updated
     assert "forbidden_mod: int = 1" in updated
+def test_lazy_import_wrapper_rejects_docstring_with_return(
+    tmp_path: Path, mock_context
+):
+    file_p = tmp_path / "mod.py"
+    file_p.write_text(
+        "import sibling_mod\n\n"
+        "def compute_result():\n"
+        '    "Compute result."; return sibling_mod.make()\n',
+        encoding="utf-8",
+    )
+
+    finding = Finding(
+        id="f_docstring_return",
+        rule_name="acyclic_siblings",
+        contract_type="acyclic_siblings",
+        severity=Severity.ERROR,
+        message="Circular dependency on sibling_mod",
+        location=SourceLocation(
+            file_path=Path("mod.py"), line=1, column=0
+        ),
+        import_chain=("mod", "sibling_mod"),
+    )
+
+    rule = LazyImportWrapperRule()
+    proposal = rule.evaluate(finding, mock_context)
+
+    assert proposal.fixability == FixabilityStatus.MANUAL
+    assert not proposal.edits
+
+
+def test_lazy_import_wrapper_rejects_variadic_annotations(
+    tmp_path: Path, mock_context
+):
+    file_p = tmp_path / "mod.py"
+
+    for prefix in ("def", "async def"):
+        for parameter in ("*args", "**kwargs"):
+            file_p.write_text(
+                "import sibling_mod\n\n"
+                f"{prefix} compute_result("
+                f"{parameter}: sibling_mod.MyType):\n"
+                "    return sibling_mod.make()\n",
+                encoding="utf-8",
+            )
+
+            finding = Finding(
+                id="f_variadic_annotation",
+                rule_name="acyclic_siblings",
+                contract_type="acyclic_siblings",
+                severity=Severity.ERROR,
+                message="Circular dependency on sibling_mod",
+                location=SourceLocation(
+                    file_path=Path("mod.py"), line=1, column=0
+                ),
+                import_chain=("mod", "sibling_mod"),
+            )
+
+            rule = LazyImportWrapperRule()
+
+            assert not rule.can_remediate(finding, mock_context)
+            proposal = rule.evaluate(finding, mock_context)
+            assert proposal.fixability == FixabilityStatus.MANUAL
+            assert not proposal.edits
