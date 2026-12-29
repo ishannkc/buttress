@@ -392,3 +392,89 @@ def test_patch_toml_dict_value_handles_empty_nested_and_special_values() -> None
     }
     assert "[existing]" not in patched
     assert "[meta]" not in patched
+
+
+def test_patch_toml_ignores_table_headers_inside_multiline_strings() -> None:
+    import sys
+
+    if sys.version_info >= (3, 11):
+        import tomllib
+    else:
+        import tomli as tomllib
+
+    from buttress.configuration.writer import patch_toml_keys_preserving_comments
+
+    for delimiter in ('"""', "'''"):
+        original = f"notes = {delimiter}\n[tool.buttress]\n{delimiter}\nstrict = true\n"
+        patched = patch_toml_keys_preserving_comments(original, {"strict": False})
+        assert tomllib.loads(patched) == {
+            "notes": "[tool.buttress]\n",
+            "strict": False,
+        }
+
+    pyproject = (
+        '[project]\nname = "demo"\n'
+        'notes = """\n[tool.buttress]\n"""\n\n'
+        "[tool.buttress]\nstrict = true\n"
+    )
+    patched_pyproject = patch_toml_keys_preserving_comments(
+        pyproject,
+        {"strict": False},
+        is_pyproject=True,
+    )
+    assert tomllib.loads(patched_pyproject) == {
+        "project": {"name": "demo", "notes": "[tool.buttress]\n"},
+        "tool": {"buttress": {"strict": False}},
+    }
+
+
+def test_patch_toml_preserves_keys_after_triple_quoted_array_items() -> None:
+    import sys
+
+    if sys.version_info >= (3, 11):
+        import tomllib
+    else:
+        import tomli as tomllib
+
+    from buttress.configuration.writer import patch_toml_keys_preserving_comments
+
+    for delimiter in ('"""', "'''"):
+        for array_line in (
+            f"items = [\n    {delimiter}a\nb{delimiter}]\n",
+            f"items = [{delimiter}a\nb{delimiter}]\n",
+        ):
+            original = array_line + "strict = true\nother = 1\n"
+            patched = patch_toml_keys_preserving_comments(original, {"items": ["x"]})
+            assert tomllib.loads(patched) == {
+                "items": ["x"],
+                "strict": True,
+                "other": 1,
+            }
+
+
+def test_patch_toml_handles_nested_arrays_without_corruption() -> None:
+    import sys
+
+    if sys.version_info >= (3, 11):
+        import tomllib
+    else:
+        import tomli as tomllib
+
+    from buttress.configuration.writer import patch_toml_keys_preserving_comments
+
+    original = 'exclude_patterns = [\n["a"]\n]\nstrict = true\n'
+    patched_strict = patch_toml_keys_preserving_comments(original, {"strict": False})
+    assert tomllib.loads(patched_strict) == {
+        "exclude_patterns": [["a"]],
+        "strict": False,
+    }
+    assert '["a"]' in patched_strict
+
+    patched_array = patch_toml_keys_preserving_comments(
+        original,
+        {"exclude_patterns": [["b"]]},
+    )
+    assert tomllib.loads(patched_array) == {
+        "exclude_patterns": [["b"]],
+        "strict": True,
+    }
