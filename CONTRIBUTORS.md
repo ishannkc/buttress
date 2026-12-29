@@ -17,6 +17,7 @@ Please follow these rules when updating this file:
 ## Contributor List
 
 - [v3ravani](https://github.com/v3ravani) (Repository Owner)
+- [AadiEnd](https://github.com/AadiEnd)
 - [adiincode](https://github.com/adiincode)
 - [Ankitkeshri03](https://github.com/Ankitkeshri03)
 - [BlaZe08-Dev](https://github.com/BlaZe08-Dev)
@@ -25,6 +26,7 @@ Please follow these rules when updating this file:
 - [ishannkc](https://github.com/ishannkc)
 - [jay23606](https://github.com/jay23606)
 - [Jayz-yu](https://github.com/Jayz-yu)
+- [Krish231204](https://github.com/Krish231204)
 - [kunaltaydetayde7552-ship-it](https://github.com/kunaltaydetayde7552-ship-it)
 - [Meenu55](https://github.com/Meenu55)
 - [mourya-2007](https://github.com/mourya-2007)
