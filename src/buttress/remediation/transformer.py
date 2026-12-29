@@ -389,16 +389,16 @@ class SemanticImportTransformer:
                 blocked_reason=verify_err,
             )
 
-        orig_stmt = "\n".join(lines[start_line - 1:end_line])
-        indent_col = SourceCodeTransformer._byte_col_to_char_col(lines[start_line - 1], node.col_offset)
-        indent = lines[start_line - 1][:indent_col]
-
-        # Extract trailing comment if any
-        trailing_comment = ""
-        last_line_text = lines[end_line - 1]
-        c_match = re.search(r"\s*(#.*)$", last_line_text)
-        if c_match:
-            trailing_comment = "  " + c_match.group(1).strip()
+        start_line, start_col, end_line, end_col = cls._ast_span_to_char_coords(
+            lines, node, len(lines[end_line - 1])
+        )
+        first_line = lines[start_line - 1]
+        last_line = lines[end_line - 1]
+        prefix = first_line[:start_col]
+        suffix = last_line[end_col:]
+        indent_match = re.match(r"[ \t]*", first_line)
+        indent = indent_match.group(0) if indent_match else ""
+        shared_line = bool(prefix.strip()) or bool(re.match(r"\s*;", suffix))
 
         bound_name_changed = False
         references_rewritten = 0
@@ -410,8 +410,7 @@ class SemanticImportTransformer:
         if remaining:
             parts = ", ".join(f"{a.name} as {a.asname}" if a.asname else a.name for a in remaining)
             original_prefix = f"from {node_mod} " if isinstance(node, ast.ImportFrom) else ""
-            retained = f"{indent}{original_prefix}import {parts}{trailing_comment}\n"
-            trailing_comment = ""
+            retained = f"{original_prefix}import {parts}"
 
         if isinstance(node, ast.ImportFrom):
             if parent_import and matching_alias:
@@ -432,7 +431,6 @@ class SemanticImportTransformer:
                         bound_name_changed = True
                     sym_parts.append(f"{name} as {a.asname}" if a.asname else name)
                 redirected = f"from {eff_new_module} import {', '.join(sym_parts)}"
-            new_stmt = f"{retained}{indent}{redirected}{trailing_comment}"
         else:
             assert matching_alias is not None
             alias = matching_alias
@@ -446,7 +444,6 @@ class SemanticImportTransformer:
                 redirected = f"import {eff_new_module}"
                 if alias.asname:
                     redirected += f" as {alias.asname}"
-            new_stmt = f"{retained}{indent}{redirected}{trailing_comment}"
             bound_name_changed = prior_binding != replacement_ref.split(".")[0]
             path_changed = not alias.asname and alias.name != replacement_ref
             if path_changed and rewrite_references:
@@ -489,17 +486,40 @@ class SemanticImportTransformer:
         else:
             safety = SafetyClassification.SAFE
 
-        if comment:
-            new_stmt = f"{indent}{comment}\n{new_stmt}"
+        if comment and shared_line:
+            return ImportTransformationResult(
+                modified_source=source,
+                edits=[],
+                safety=SafetyClassification.REQUIRES_ATTENTION,
+                fixability=FixabilityStatus.BLOCKED,
+                bound_name_changed=False,
+                references_rewritten=0,
+                explanation="Cannot safely insert a comment before an import sharing a line with other statements.",
+                blocked_reason="Multi-statement line with comment insertion requires manual remediation.",
+            )
 
-        # Construct surgical edits
+        generated = [stmt for stmt in (retained, redirected) if stmt]
+        if shared_line:
+            replacement = "; ".join(generated)
+        else:
+            replacement = ("\n" + indent).join(generated)
+        if comment:
+            replacement = f"{comment}\n{indent}{replacement}"
+
+        orig_stmt = (
+            first_line[start_col:end_col]
+            if start_line == end_line
+            else "\n".join(
+                [first_line[start_col:], *lines[start_line:end_line - 1], last_line[:end_col]]
+            )
+        )
         import_edit = FileEdit(
             file_path=Path(file_path),
             start_line=start_line,
-            start_col=0,
+            start_col=start_col,
             end_line=end_line,
-            end_col=len(lines[end_line - 1]),
-            replacement=new_stmt,
+            end_col=end_col,
+            replacement=replacement,
             original_text=orig_stmt,
         )
 

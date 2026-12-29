@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Semantic Import Transformer Semicolon Handling (#185)**: Updated `SemanticImportTransformer.transform()` to replace only the target import's exact AST span, preserving leading and trailing semicolon-separated statements without duplication or deletion, keeping inline suites valid, and blocking comment insertion on shared lines. Added regression tests in `tests/unit/test_semantic_remediation_transformer.py`.
 - **Filtered JSON Report Severity Counts (#204)**: `export_report_json()` now derives `findings_by_severity` from the findings included in the export, so filtered reports no longer mix a filtered `total_findings` with unfiltered severity counts. Added regression tests for empty, single-severity, and partially filtered findings in `tests/unit/test_exporters.py`.
 - **CLI Error Output Loses Bracketed Text (#198)**: `_handle_buttress_error()` and `_handle_unexpected_error()` in `src/buttress/cli/entrypoint.py` now pass exception text through `rich.markup.escape()`, so a message containing `[tool.buttress]` keeps the brackets and one containing `[/foo]` exits with the mapped code instead of raising `rich.errors.MarkupError`. The same escaping covers the dynamic values printed by `show_cmd`, `contracts_cmd` and `fix_cmd`, with regression tests in `tests/unit/test_cli_exit_codes.py`.
 - **Dead-Code Report Output (#119)**: `buttress deadcode scan -o` writes the report to the requested file and prints the terminal report only once.
