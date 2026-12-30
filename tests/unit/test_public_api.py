@@ -223,6 +223,33 @@ forbidden_modules = ["b"]
         assert res.warning_count >= 1
         assert res.passed is False
 
+    def test_check_and_check_project_treat_warnings_as_errors(self, tmp_path: Path) -> None:
+        pkg = tmp_path / "src" / "myapp"
+        pkg.mkdir(parents=True)
+        (pkg / "__init__.py").write_text("", encoding="utf-8")
+        (pkg / "old.py").write_text("", encoding="utf-8")
+        (pkg / "caller.py").write_text("import myapp.old\n", encoding="utf-8")
+        (tmp_path / "buttress.toml").write_text(
+            'source_roots = ["src"]\n'
+            'project_packages = ["myapp"]\n'
+            'treat_warnings_as_errors = true\n\n'
+            '[[deprecated_dependencies]]\n'
+            'target_module = "myapp.old"\n'
+            'replacement = "myapp.new"\n'
+            'severity = "warning"\n',
+            encoding="utf-8",
+        )
+
+        api_res = check_project(root=tmp_path)
+        assert api_res.passed is False
+        assert api_res.summary.passed is False
+        assert api_res.summary.failed_contracts >= 1
+
+        project = Project.open(tmp_path)
+        _, _, summary = project.check()
+        assert summary.passed is False
+        assert summary.failed_contracts >= 1
+
     def test_project_sync_and_update_settings_preserve_profile(self, tmp_path: Path) -> None:
         pkg = tmp_path / "myapp"
         pkg.mkdir()
