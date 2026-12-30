@@ -1316,6 +1316,96 @@ unmatched_ignore_severity = "info"
             assert summary.inner_text().endswith("· 1 cycle")
             expect(details).to_contain_text("No Module Selected")
 
+    def test_violations_workbench_stacks_on_mobile_and_preserves_desktop(
+        self, audit_project: tuple[ButtressServer, str, Path], browser: Browser
+    ) -> None:
+        """Keep the violations table usable on mobile without changing desktop layout."""
+        _, url, _ = audit_project
+        findings = [
+            {
+                "id": f"mobile-finding-{i}",
+                "rule_name": f"Mobile Finding {i}",
+                "severity": "error",
+            }
+            for i in range(1, 14)
+        ]
+
+        def configure_routes(page) -> None:
+            page.route(
+                "**/api/v1/check",
+                lambda route: route.fulfill(json={"active_violations": findings}),
+            )
+            page.route(
+                "**/api/v1/violations/**",
+                lambda route: route.fulfill(json=findings[0]),
+            )
+
+        # At 390px, the table and diagnostic panel must stack vertically.
+        with browser.new_context(viewport={"width": 390, "height": 844}) as context:
+            page = context.new_page()
+            configure_routes(page)
+            page.goto(f"{url}#violations", wait_until="networkidle")
+
+            table_panel = page.locator(
+                ".violations-workbench > .panel"
+            ).first
+            detail_panel = page.locator(
+                'aside.panel[aria-label="Violation diagnostic details"]'
+            )
+
+            expect(table_panel).to_be_visible()
+            expect(page.locator("#vio-sev-filter")).to_be_visible()
+            expect(page.locator("#vio-status-filter")).to_be_visible()
+            expect(page.locator("#vio-rule-filter")).to_be_visible()
+            expect(page.locator("#vio-search-input")).to_be_visible()
+            expect(page.locator("#vio-pagination")).to_be_visible()
+            expect(detail_panel).to_be_visible()
+
+            table_box = table_panel.bounding_box()
+            detail_box = detail_panel.bounding_box()
+            assert table_box is not None and table_box["width"] > 0
+            assert detail_box is not None and detail_box["width"] > 0
+            assert detail_box["y"] >= table_box["y"] + table_box["height"] - 1, (
+                "Diagnostic Detail should be below the violations table on mobile"
+            )
+
+            scroll_width = page.evaluate("document.documentElement.scrollWidth")
+            inner_width = page.evaluate("window.innerWidth")
+            assert scroll_width <= inner_width + 1, (
+                f"Horizontal document overflow: {scroll_width}px > {inner_width}px"
+            )
+
+            # Thirteen findings exercise the 12-row page size and pagination.
+            expect(page.locator("#vio-table-wrap tbody tr")).to_have_count(12)
+            page.locator("#vio-next-page").click()
+            expect(page.locator("#vio-table-wrap tbody tr")).to_have_count(1)
+
+            # Search should remain usable on the narrow viewport.
+            page.fill("#vio-search-input", "Mobile Finding 13")
+            expect(page.locator("#vio-table-wrap tbody tr")).to_have_count(1)
+            expect(page.locator("#vio-table-wrap tbody")).to_contain_text(
+                "Mobile Finding 13"
+            )
+
+        # At desktop width, the diagnostic panel must remain beside the table.
+        with browser.new_context(viewport={"width": 1440, "height": 900}) as context:
+            page = context.new_page()
+            configure_routes(page)
+            page.goto(f"{url}#violations", wait_until="networkidle")
+
+            table_box = page.locator(
+                ".violations-workbench > .panel"
+            ).first.bounding_box()
+            detail_box = page.locator(
+                'aside.panel[aria-label="Violation diagnostic details"]'
+            ).bounding_box()
+
+            assert table_box is not None and table_box["width"] > 0
+            assert detail_box is not None and detail_box["width"] > 0
+            assert detail_box["x"] >= table_box["x"] + table_box["width"] - 1, (
+                "Diagnostic Detail should remain beside the table on desktop"
+            )
+
     def test_violation_severity_and_hidden_selection(
         self, audit_project: tuple[ButtressServer, str, Path], browser: Browser
     ) -> None:
