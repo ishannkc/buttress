@@ -632,6 +632,22 @@ def test_patch_toml_skips_untouched_multiline_values_with_matching_key_lines() -
         "strict": False,
     }
 
+    dotted_and_quoted = (
+        'meta.note = """\n'
+        "strict = true\n"
+        '"""\n'
+        '"quoted" = \'\'\'\n'
+        "strict = true\n"
+        "'''\n"
+        "strict = true\n"
+    )
+    patched_dotted = patch_toml_keys_preserving_comments(dotted_and_quoted, {"strict": False})
+    assert tomllib.loads(patched_dotted) == {
+        "meta": {"note": "strict = true\n"},
+        "quoted": "strict = true\n",
+        "strict": False,
+    }
+
 
 def test_patch_toml_matches_whitespace_padded_table_headers() -> None:
     import sys

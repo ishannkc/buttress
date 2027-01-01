@@ -236,10 +236,16 @@ def patch_toml_keys_preserving_comments(
 
     handled: set[str] = set()
     new_section: list[str] = []
+    bracket_depth = 0
+    multiline_delimiter: str | None = None
     i = 0
     while i < len(section_lines):
         line = section_lines[i]
-        m = _KEY_ASSIGN_RE.match(line)
+        m = (
+            _KEY_ASSIGN_RE.match(line)
+            if multiline_delimiter is None and bracket_depth == 0
+            else None
+        )
         if m:
             key = m.group(1)
             rhs = m.group(2)
@@ -261,6 +267,9 @@ def patch_toml_keys_preserving_comments(
             i = span_end + 1
             continue
         new_section.append(line)
+        bracket_depth, multiline_delimiter = _scan_toml_line(
+            line, bracket_depth, multiline_delimiter
+        )
         i += 1
 
     # Append new keys at the end of the target span (before trailing blank lines in that span)
