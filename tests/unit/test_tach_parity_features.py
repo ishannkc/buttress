@@ -70,7 +70,7 @@ class TestTachModCommand:
                 "--cannot-depend-on", "app.common",
             ],
         )
-        assert res.exit_code == 1
+        assert res.exit_code == 3
         assert "Configuration Conflict" in res.output
 
     def test_mod_delete(self, tmp_path: Path) -> None:
