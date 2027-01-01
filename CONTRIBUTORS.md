@@ -27,6 +27,7 @@ Please follow these rules when updating this file:
 - [carryok](https://github.com/carryok)
 - [chintamahathi](https://github.com/chintamahathi)
 - [danishcodepy](https://github.com/danishcodepy)
+- [EnternalBlue07](https://github.com/EnternalBlue07)
 - [ff66ccff](https://github.com/ff66ccff)
 - [gagankishoreint-glitch](https://github.com/gagankishoreint-glitch)
 - [gauravkangale](https://github.com/gauravkangale)
