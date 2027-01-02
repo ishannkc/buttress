@@ -938,3 +938,59 @@ path = "app.ci_only"
         )
         assert result.exit_code == 3, result.output
         assert "Configuration Conflict" in result.output
+
+
+class TestRootRelativePathsIssue307:
+    def test_init_relative_config_path_resolves_against_root(
+        self, cli_runner: CliRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.chdir(tmp_path.parent)
+        root = tmp_path / "project"
+        root.mkdir()
+        result = cli_runner.invoke(
+            cli, ["--root", str(root), "init", "--config-path", "custom.toml", "--no-detect"]
+        )
+        assert result.exit_code == 0, result.output
+        assert (root / "custom.toml").is_file()
+        assert not (tmp_path.parent / "custom.toml").exists()
+
+    def test_baseline_create_relative_output_resolves_against_root(
+        self, cli_runner: CliRunner, project_with_config: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.chdir(project_with_config.parent)
+        result = cli_runner.invoke(
+            cli,
+            ["--root", str(project_with_config), "baseline", "create", "-o", "custom.json"],
+        )
+        assert result.exit_code == 0, result.output
+        assert (project_with_config / "custom.json").is_file()
+        assert not (project_with_config.parent / "custom.json").exists()
+
+    @pytest.mark.parametrize(
+        ("args", "expected"),
+        [
+            (r"--rootdir=C:\repo\sub", ["--rootdir=C:\\repo\\sub"]),
+            (r'--rootdir="C:\repo\sub"', ["--rootdir=C:\\repo\\sub"]),
+            (r'--rootdir="C:\my repo\sub"', ["--rootdir=C:\\my repo\\sub"]),
+            (r"--override-ini='addopts=-q -x'", ["--override-ini=addopts=-q -x"]),
+            (r'-k "foo bar" --rootdir=C:\repo\sub', ["-k", "foo bar", "--rootdir=C:\\repo\\sub"]),
+            (r'-k ""', ["-k", ""]),
+        ],
+    )
+    def test_split_pytest_args_preserves_windows_backslashes(
+        self, args: str, expected: list[str]
+    ) -> None:
+        from buttress.cli.commands.test_cmd import _split_pytest_args
+
+        assert _split_pytest_args(args, posix=False) == expected
+
+    def test_split_pytest_args_windows_unclosed_quote_raises(self) -> None:
+        from buttress.cli.commands.test_cmd import _split_pytest_args
+
+        with pytest.raises(ValueError, match="closing quotation"):
+            _split_pytest_args(r'--rootdir="C:\my repo\sub', posix=False)
+
+    def test_split_pytest_args_posix_mode_unchanged(self) -> None:
+        from buttress.cli.commands.test_cmd import _split_pytest_args
+
+        assert _split_pytest_args('-k "foo bar"', posix=True) == ["-k", "foo bar"]
