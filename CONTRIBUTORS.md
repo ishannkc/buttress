@@ -55,6 +55,7 @@ Please follow these rules when updating this file:
 - [ShashankS1011](https://github.com/ShashankS1011)
 - [shreya-learn-explores](https://github.com/shreya-learn-explores)
 - [simplyhasrat](https://github.com/simplyhasrat)
+- [Sinchu-xD](https://github.com/Sinchu-xD)
 - [SohailMulla](https://github.com/SohailMulla)
 - [sougata010](https://github.com/sougata010)
 - [Subhadip-Paul2006](https://github.com/Subhadip-Paul2006)
